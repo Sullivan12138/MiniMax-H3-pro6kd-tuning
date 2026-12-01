@@ -1,0 +1,37 @@
+{
+  "precision": "SageAttention 1.0.6 QK INT8 + PV FP16; BF16 inputs/outputs",
+  "input": "synthetic normal random, seed 1000",
+  "shape": [
+    37760,
+    7,
+    128
+  ],
+  "stride": [
+    2688,
+    384,
+    1
+  ],
+  "warmup": 10,
+  "iterations": 30,
+  "includes": "quantization, smoothing, K clone (in-place safety), V cast, segment concatenation",
+  "results": {
+    "flash": {
+      "median_ms": 36.07404708862305,
+      "mean_ms": 36.176682535807295,
+      "min_ms": 35.60310363769531,
+      "max_ms": 36.974239349365234,
+      "max_abs_error": 0.0,
+      "rmse": 0.0,
+      "relative_l2": 0.0
+    },
+    "sage": {
+      "median_ms": 28.435967445373535,
+      "mean_ms": 28.42446823120117,
+      "min_ms": 27.823135375976562,
+      "max_ms": 29.02227210998535,
+      "max_abs_error": 0.515625,
+      "rmse": 0.0032011084258556366,
+      "relative_l2": 0.2768459916114807
+    }
+  }
+}

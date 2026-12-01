@@ -1,0 +1,41 @@
+[
+  {
+    "rows": 32,
+    "global_heads": 56,
+    "head_dim": 128,
+    "groups": [
+      2,
+      2,
+      3
+    ],
+    "kind": "transport",
+    "repeats": 3,
+    "max_abs_error": 0.0
+  },
+  {
+    "rows": 32,
+    "global_heads": 56,
+    "head_dim": 128,
+    "groups": [
+      2,
+      2,
+      3
+    ],
+    "kind": "attention",
+    "repeats": 3,
+    "max_abs_error": 0.0
+  },
+  {
+    "rows": 4720,
+    "global_heads": 56,
+    "head_dim": 128,
+    "groups": [
+      2,
+      2,
+      3
+    ],
+    "kind": "attention",
+    "repeats": 3,
+    "max_abs_error": 0.0
+  }
+]

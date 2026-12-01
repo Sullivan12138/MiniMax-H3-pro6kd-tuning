@@ -1,0 +1,16 @@
+{
+  "frames_compared": 124,
+  "fps": 24.0,
+  "psnr_mean_db": 25.38808884159211,
+  "psnr_min_db": 24.103443145751953,
+  "ssim_grayscale_mean": 0.8002205633036966,
+  "ssim_min": 0.7641310321934415,
+  "temporal_difference_rmse_mean": 13.639277907891001,
+  "note": "Pairwise decoded-output similarity, not a perceptual quality or audio-sync guarantee",
+  "audio": {
+    "samples_compared": 497664,
+    "correlation": 0.8775164076074409,
+    "rmse": 0.0029731241520494223,
+    "relative_l2": 0.5353278517723083
+  }
+}

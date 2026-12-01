@@ -1,0 +1,47 @@
+{
+  "torch": "2.14.1+cu130",
+  "cudnn": 92400,
+  "gpu": "NVIDIA RTX 6000D",
+  "shape": [
+    37760,
+    7,
+    128
+  ],
+  "stride": [
+    2688,
+    384,
+    1
+  ],
+  "input": "synthetic BF16 normal random, same interleaved strides; not captured model activations",
+  "warmup": 10,
+  "iterations": 30,
+  "results": {
+    "flash": {
+      "median_ms": 36.003360748291016,
+      "mean_ms": 36.03425928751628,
+      "min_ms": 35.402496337890625,
+      "max_ms": 36.68479919433594,
+      "max_abs_error": 0.0,
+      "rmse": 0.0,
+      "relative_l2": 0.0
+    },
+    "cudnn": {
+      "median_ms": 36.206607818603516,
+      "mean_ms": 36.09317448933919,
+      "min_ms": 35.11091232299805,
+      "max_ms": 36.72032165527344,
+      "max_abs_error": 0.000244140625,
+      "rmse": 2.6515328499954194e-05,
+      "relative_l2": 0.0022931627463549376
+    },
+    "cudnn_contiguous_including_copy": {
+      "median_ms": 36.654096603393555,
+      "mean_ms": 36.26365013122559,
+      "min_ms": 35.612735748291016,
+      "max_ms": 37.055519104003906,
+      "max_abs_error": 0.000244140625,
+      "rmse": 2.6515328499954194e-05,
+      "relative_l2": 0.0022931627463549376
+    }
+  }
+}

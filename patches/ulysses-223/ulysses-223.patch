@@ -1,0 +1,131 @@
+--- a/python/sglang/multimodal_gen/runtime/layers/usp.py
++++ b/python/sglang/multimodal_gen/runtime/layers/usp.py
+@@ -469,6 +469,7 @@
+     v: torch.Tensor,
+     attend,
+     groups: int,
++    group_sizes: tuple[int, ...] | None = None,
+ ) -> torch.Tensor:
+     """Ulysses attention with the collective exchange pipelined over head groups.
+ 
+@@ -481,6 +482,8 @@
+     group = get_sp_group().ulysses_group
+     world_size = get_ulysses_parallel_world_size()
+     rows, heads, head_size = q.shape
++    if group_sizes is not None:
++        return _ulysses_uneven_head_group_attention(q, k, v, attend, group_sizes)
+     group_heads = heads // (world_size * groups)
+     # pack block w * groups + g holds rank w's heads of group g
+     packed = pack_qkv_destination_major(
+@@ -1081,3 +1084,57 @@
+             pending_ops = None
+             cur = nxt
+     return out_acc.to(q.dtype)
++
++
++def _ulysses_uneven_head_group_attention(q, k, v, attend, group_sizes):
++    """Pipeline complete per-head attention with uneven head groups.
++
++    Head sizes refer to heads owned by EACH destination rank after Ulysses.
++    All ranks must use identical sizes. Eager inference only; no autograd.
++    NCCL Work.wait establishes stream dependencies without a device-wide sync.
++    Input collectives are queued first, then output g can overlap attention g+1.
++    """
++    world_size = get_ulysses_parallel_world_size()
++    group = get_sp_group().ulysses_group
++    if q.ndim != 3 or q.shape != k.shape or q.shape != v.shape:
++        raise ValueError("Expected matching [local_rows, global_heads, head_dim] QKV")
++    rows, heads, dim = q.shape
++    sizes = tuple(group_sizes)
++    if (not sizes or any(type(n) is not int or n <= 0 for n in sizes)
++            or heads % world_size or sum(sizes) != heads // world_size):
++        raise ValueError(f"Invalid head groups {sizes} for heads={heads}, SP={world_size}")
++    if torch.is_grad_enabled() or torch.cuda.is_current_stream_capturing():
++        raise RuntimeError("Uneven Ulysses pipeline requires eager inference")
++    local_heads = heads // world_size
++    packed = pack_qkv_destination_major(
++        q, k, v, world_size,
++        out=_a2a_staging_buffer("usp_uneven_pack", (world_size, rows, local_heads, 3 * dim), q.dtype, q.device))
++    send, recv, outputs = [], [], []
++    offset = 0
++    for g, n in enumerate(sizes):
++        # Do not reuse a role for two in-flight head groups.
++        src = _a2a_staging_buffer(f"usp_uneven_send_{g}", (world_size, rows, n, 3 * dim), q.dtype, q.device)
++        src.copy_(packed[:, :, offset:offset+n])
++        send.append(src)
++        recv.append(_a2a_staging_buffer(f"usp_uneven_recv_{g}", src.shape, q.dtype, q.device))
++        outputs.append(_a2a_staging_buffer(f"usp_uneven_out_{g}", (world_size, rows, n, dim), q.dtype, q.device))
++        offset += n
++    works = [dist.all_to_all_single(dst, src, group=group, async_op=True)
++             for src, dst in zip(send, recv)]
++    output_works, keepalive = [], []
++    for g, n in enumerate(sizes):
++        works[g].wait()
++        qkv = recv[g].view(world_size * rows, n, 3 * dim)
++        with torch.profiler.record_function(f"ulysses_head_group_{g}_heads_{n}"):
++            part = attend(*qkv.split(dim, dim=-1)).contiguous()
++        keepalive.append(part)
++        output_works.append(dist.all_to_all_single(
++            outputs[g], part, group=group, async_op=True))
++    for work in output_works:
++        work.wait()
++    result = _a2a_staging_buffer("usp_uneven_result", (rows, world_size, local_heads, dim), q.dtype, q.device)
++    offset = 0
++    for n, part in zip(sizes, outputs):
++        result[:, :, offset:offset+n].copy_(part.permute(1, 0, 2, 3))
++        offset += n
++    return result.view(rows, heads, dim)
+--- a/python/sglang/multimodal_gen/runtime/models/dits/minimax_h3.py
++++ b/python/sglang/multimodal_gen/runtime/models/dits/minimax_h3.py
+@@ -856,6 +856,9 @@
+     returns what the sequential exchange gives for this call; the first call
+     of each shape checks the pipeline against it.
+     """
++    import os
++    if os.environ.get("SGLANG_H3_ULYSSES_HEAD_GROUP_SIZES"):
++        return None
+     groups = envs.SGLANG_DIFFUSION_ULYSSES_PIPELINE_GROUPS
+     if groups in (0, 1) or torch.compiler.is_compiling():
+         return None
+@@ -953,15 +956,29 @@
+     attention wave (MI355X, 14 heads per rank: two groups save 1.5 ms per
+     layer, seven cost 2.8 ms).
+     """
++    import os
++    raw_sizes = os.environ.get("SGLANG_H3_ULYSSES_HEAD_GROUP_SIZES", "")
++    sizes = tuple(int(x.strip()) for x in raw_sizes.split(",")) if raw_sizes else None
+     groups = envs.SGLANG_DIFFUSION_ULYSSES_PIPELINE_GROUPS
++    if sizes is not None:
++        groups = len(sizes)
+     if groups < 0:
+         groups = 2
+     world_size, _ = get_ulysses_ctx()
++    if sizes is not None:
++        if attention._attention_backend_enum not in (
++            AttentionBackendEnum.FA, AttentionBackendEnum.TORCH_SDPA,
++            AttentionBackendEnum.TORCH_CUDNN_SDPA, AttentionBackendEnum.DYNAMIC_CUDNN_SDPA,
++            AttentionBackendEnum.AITER,
++        ):
++            raise ValueError("Explicit head groups require a head-independent dense backend")
++        if any(n <= 0 for n in sizes) or sum(sizes) * world_size != q.shape[1]:
++            raise ValueError(f"Head groups {sizes} do not match heads={q.shape[1]}, SP={world_size}")
+     if (
+         groups in (0, 1)
+-        or attention._attention_backend_enum
+-        not in _COLLECTIVE_PIPELINED_ATTENTION_BACKENDS
+-        or q.shape[1] % (world_size * groups)
++        or (sizes is None and attention._attention_backend_enum
++            not in _COLLECTIVE_PIPELINED_ATTENTION_BACKENDS)
++        or (sizes is None and q.shape[1] % (world_size * groups))
+         or torch.compiler.is_compiling()
+         or torch.cuda.is_current_stream_capturing()
+     ):
+@@ -978,7 +995,7 @@
+             cu_seqlens_host=cu_seqlens_host,
+         )
+ 
+-    return ulysses_head_group_pipelined_attention(q, k, v, attend, groups)
++    return ulysses_head_group_pipelined_attention(q, k, v, attend, groups, group_sizes=sizes)
+ 
+ 
+ def _minimax_h3_qknorm_rope_pipelined_attention(

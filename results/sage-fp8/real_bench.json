@@ -1,0 +1,37 @@
+{
+  "precision": "SageAttention 2.2.0 QK INT8 + PV FP8; BF16 inputs/outputs",
+  "input": "real H3 step0 layer0 activations",
+  "shape": [
+    37760,
+    7,
+    128
+  ],
+  "stride": [
+    2688,
+    384,
+    1
+  ],
+  "warmup": 10,
+  "iterations": 30,
+  "includes": "quantization, smoothing, K clone (in-place safety), V cast, segment concatenation",
+  "results": {
+    "flash": {
+      "median_ms": 36.00225639343262,
+      "mean_ms": 36.03246599833171,
+      "min_ms": 35.399009704589844,
+      "max_ms": 36.705631256103516,
+      "max_abs_error": 0.0,
+      "rmse": 0.0,
+      "relative_l2": 0.0
+    },
+    "sage": {
+      "median_ms": 19.662384033203125,
+      "mean_ms": 19.45410982767741,
+      "min_ms": 18.393152236938477,
+      "max_ms": 19.69558334350586,
+      "max_abs_error": 0.1328125,
+      "rmse": 0.007178665138781071,
+      "relative_l2": 0.010303485207259655
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{"step": 0, "layer": "blocks.0.attn", "shape": [37760, 7, 128], "stride": [2688, 384, 1], "relative_l2": 0.006160156335681677, "rmse": 0.004292290657758713, "max_abs_error": 0.09375, "cosine": 0.9999809861183167}
+{"step": 0, "layer": "blocks.25.attn", "shape": [37760, 7, 128], "stride": [2688, 384, 1], "relative_l2": 0.007811289746314287, "rmse": 0.04685615748167038, "max_abs_error": 2.53125, "cosine": 0.9999694228172302}
+{"step": 0, "layer": "blocks.49.attn", "shape": [37760, 7, 128], "stride": [2688, 384, 1], "relative_l2": 0.013003936968743801, "rmse": 0.4630441963672638, "max_abs_error": 19.5, "cosine": 0.999915599822998}
+{"step": 25, "layer": "blocks.0.attn", "shape": [37760, 7, 128], "stride": [2688, 384, 1], "relative_l2": 0.0036174985580146313, "rmse": 0.0030586968641728163, "max_abs_error": 0.0625, "cosine": 0.9999935030937195}
+{"step": 25, "layer": "blocks.25.attn", "shape": [37760, 7, 128], "stride": [2688, 384, 1], "relative_l2": 0.00705281225964427, "rmse": 0.046524759382009506, "max_abs_error": 1.7734375, "cosine": 0.9999750852584839}
+{"step": 25, "layer": "blocks.49.attn", "shape": [37760, 7, 128], "stride": [2688, 384, 1], "relative_l2": 0.03459767997264862, "rmse": 1.1081337928771973, "max_abs_error": 60.0, "cosine": 0.9994093179702759}
+{"step": 49, "layer": "blocks.0.attn", "shape": [37760, 7, 128], "stride": [2688, 384, 1], "relative_l2": 0.002150409622117877, "rmse": 0.002558631356805563, "max_abs_error": 0.072265625, "cosine": 0.9999977350234985}
+{"step": 49, "layer": "blocks.25.attn", "shape": [37760, 7, 128], "stride": [2688, 384, 1], "relative_l2": 0.0060532731004059315, "rmse": 0.04428114369511604, "max_abs_error": 1.5625, "cosine": 0.9999817609786987}
+{"step": 49, "layer": "blocks.49.attn", "shape": [37760, 7, 128], "stride": [2688, 384, 1], "relative_l2": 0.026651514694094658, "rmse": 1.3002535104751587, "max_abs_error": 49.0, "cosine": 0.9996447563171387}
