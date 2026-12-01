@@ -1,0 +1,30 @@
+[
+  {
+    "rows": 32,
+    "hidden": 5376,
+    "blocks": 3,
+    "gate_dtype": "torch.bfloat16",
+    "max_abs_error": 0.0
+  },
+  {
+    "rows": 32,
+    "hidden": 5376,
+    "blocks": 3,
+    "gate_dtype": "torch.float32",
+    "max_abs_error": 0.0
+  },
+  {
+    "rows": 4720,
+    "hidden": 5376,
+    "blocks": 3,
+    "gate_dtype": "torch.bfloat16",
+    "max_abs_error": 0.0
+  },
+  {
+    "rows": 4720,
+    "hidden": 5376,
+    "blocks": 3,
+    "gate_dtype": "torch.float32",
+    "max_abs_error": 0.0
+  }
+]

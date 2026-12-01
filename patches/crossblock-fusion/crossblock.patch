@@ -1,0 +1,100 @@
+--- a/minimax_h3.py
++++ b/minimax_h3.py
+@@ -1959,6 +1959,8 @@
+         ring_active: bool = False,
+         adaln_params: tuple[torch.Tensor, ...] | None = None,
+         block_adaln_params: tuple[tuple[torch.Tensor, ...], ...] | None = None,
++        incoming_residual: tuple[torch.Tensor, torch.Tensor] | None = None,
++        defer_mlp_residual: bool = False,
+     ) -> torch.Tensor:
+         """x: [T, H]; adaln_input: [M, t_dim]; combined_indices: [T]
+         (= inverse_indices * modality_num + token_tags.clamp(min=0)).
+@@ -1981,7 +1983,29 @@
+         # a block-local buffer.
+         residual = x
+         h_prequant = None
+-        if _accepts_mxfp8_input(self.attn.qkv_proj):
++        fused_incoming = False
++        if incoming_residual is not None:
++            previous_gate, previous_other = incoming_residual
++            if (
++                not _accepts_mxfp8_input(self.attn.qkv_proj)
++                and MINIMAX_H3_NORM_MODULATE.is_enabled(self)
++                and can_use_indexed_gate_rmsnorm_scale_shift(
++                    residual, previous_gate, previous_other,
++                    self.norm1.weight, shift_msa, scale_msa, combined_indices)
++            ):
++                h = indexed_gate_rmsnorm_scale_shift_(
++                    residual, previous_gate, previous_other, self.norm1.weight,
++                    shift_msa, scale_msa, combined_indices, self.norm1.eps)
++                fused_incoming = True
++            else:
++                # Materialize the pending residual before the original norm path.
++                residual = _modulate_gate(
++                    residual, previous_gate, previous_other, combined_indices,
++                    dtype=_BF16_DTYPE)
++                x = residual
++        if fused_incoming:
++            pass
++        elif _accepts_mxfp8_input(self.attn.qkv_proj):
+             h = self.norm1(x)
+             if can_use_mxfp8_swizzled(h):
+                 # the bf16 modulated rows stay in h for the VDN branch projections
+@@ -2028,8 +2052,11 @@
+                 combined_indices,
+                 self.norm2.eps,
+             )
++            mlp_output = self.mlp(h)
++            if defer_mlp_residual:
++                return residual, gate_mlp, mlp_output
+             return _modulate_gate(
+-                residual, gate_mlp, self.mlp(h), combined_indices, dtype=_BF16_DTYPE
++                residual, gate_mlp, mlp_output, combined_indices, dtype=_BF16_DTYPE
+             )
+         x = _modulate_gate(
+             residual,
+@@ -2066,6 +2093,8 @@
+             h = self.mlp(h)
+         # `residual` is block-local here (see above), so this stays in-place
+         # even while Cache-DiT is attached.
++        if defer_mlp_residual:
++            return residual, gate_mlp, h
+         return _modulate_gate(
+             residual,
+             gate_mlp,
+@@ -3455,7 +3484,22 @@
+             # (Ulysses) and/or ring-rotates KV across ring ranks; everything
+             # else, including the final layer, is row-local. Only the narrow
+             # video/audio logits are gathered after the final layer.
+-            for block in self.blocks:
++            import os
++            cross_fusion = os.environ.get("SGLANG_H3_FUSE_CROSS_BLOCK_NORM", "0") == "1"
++            if cross_fusion and (
++                spectrum_on or torch.is_grad_enabled() or torch.compiler.is_compiling()
++                or is_layerwise_offloaded_module(self)
++                or not all(type(block) is MiniMaxH3DiTBlock for block in self.blocks)
++                or any(block.preserve_input_for_cache_dit for block in self.blocks)
++            ):
++                raise RuntimeError("Cross-block fusion requires eager, resident, unwrapped DiT inference without Spectrum/Cache-DiT")
++            pending_residual = None
++            for block_index, block in enumerate(self.blocks):
++                cross_kwargs = (
++                    dict(incoming_residual=pending_residual,
++                         defer_mlp_residual=block_index < len(self.blocks)-1)
++                    if cross_fusion else {}
++                )
+                 hidden = block(
+                     hidden,
+                     adaln_input=adaln_input,
+@@ -3468,7 +3512,11 @@
+                     ulysses_active=ulysses_ws > 1,
+                     ring_active=ring_ws > 1,
+                     block_adaln_params=block_adaln_params,
++                    **cross_kwargs,
+                 )
++                if cross_fusion and block_index < len(self.blocks)-1:
++                    hidden, pending_gate, pending_other = hidden
++                    pending_residual = (pending_gate, pending_other)
+             if spectrum_on:
+                 self._h3_spectrum_record_targets(
+                     hidden, audio_pos, infer_out_pos, row_start, row_stop

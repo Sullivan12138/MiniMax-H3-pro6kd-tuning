@@ -84,4 +84,18 @@ torchrun --standalone --nproc-per-node=8 patches/ulysses-223/test_distributed.py
 
 ## 来源与许可
 
+### 跨层残差 / Norm / AdaLN 融合实验
+
+代码位于 `patches/crossblock-fusion/`，测量结果位于 `results/crossblock-fusion/`。
+在已有 Norm+AdaLN、QK Norm+RoPE、SwiGLU 和层内门控残差融合之外，尝试将上一层 MLP 门控残差与下一层 RMSNorm+AdaLN 合并。
+
+- 默认关闭，通过 `SGLANG_H3_FUSE_CROSS_BLOCK_NORM=1` 启用候选模块中的跨层路径。
+- `crossblock.patch` 的基线是本仓库 `patches/ulysses-223/minimax_h3.py`，不是任意上游 main。
+- 仅用于 eager、DiT 常驻、未包装 block 的推理；不支持 Spectrum/Cache-DiT。
+- 3层链路在本地行数32和4720、隐藏维度5376下验证，包含BF16 gate及FP32 fallback，最大绝对误差均为0。Attention/MLP使用轻量测试替身，因此这不等于完整H3数值验收。
+- 微基准中原路径约0.121 ms，新融合约0.157 ms；扫描4/8/16 warps均未获得加速，**不建议默认启用**。
+- 测量时GPU上另有服务，存在资源共享限制；尚未运行完整H3请求的性能或质量验证。
+
+`test_fusion.py` 和 `bench_tune.py` 保留实验路径 `/tmp/crossblock-fusion`，运行时需将候选目录挂载到该位置，并提供与前述实验匹配的SGLang源码和依赖。`minimax_h3_fp8.py` 另外包含已有Sage FP8 hook。
+
 参见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。本仓库不包含模型权重、第三方安装包、访问凭据或机器连接配置。
